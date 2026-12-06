@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Book a meeting — Free Booking Scheduler</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><header><h1>📅 Book a meeting <span>· free booking, no account needed</span></h1><a href="/" style="color:#93c5fd">← Admin</a></header>
+<main>
+<div class="card"><h2>Pick an event</h2><select id="event"></select>
+<label>Date</label><input id="date" type="date">
+<p><button onclick="loadSlots()">Show available times</button></p>
+<div id="slots"></div></div>
+<div class="card" id="form-card" style="display:none"><h2>Your details</h2>
+<p class="muted" id="chosen"></p>
+<label>Your name</label><input id="name" placeholder="Full name">
+<label>Your email</label><input id="email" type="email" placeholder="you@example.com">
+<label>Notes (optional)</label><textarea id="notes" rows="3" placeholder="Anything I should know?"></textarea>
+<p><button onclick="book()">Confirm booking</button> <span id="msg"></span></p></div>
+<div class="card" id="done" style="display:none"><h2>✅ You're booked!</h2><p id="done-text"></p><p class="muted">A confirmation has been logged. You can cancel or reschedule from the admin page.</p></div>
+</main>
+<script>
+let sel=null;
+async function api(p,m,o){const r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:o?JSON.stringify(o):undefined});if(!r.ok)throw new Error((await r.json()).detail||r.statusText);return r.json();}
+async function init(){const evs=await api('/api/event-types');const s=document.getElementById('event');s.innerHTML=evs.map(e=>`<option value="${e.slug}">${e.name} — ${e.duration_min} min</option>`).join('');const q=new URLSearchParams(location.search).get('event');if(q)s.value=q;
+const d=new Date();d.setDate(d.getDate()+1);document.getElementById('date').value=d.toISOString().slice(0,10);loadSlots();}
+async function loadSlots(){const slug=document.getElementById('event').value,date=document.getElementById('date').value;const r=await api(`/api/slots?event_slug=${slug}&booking_date=${date}`);document.getElementById('slots').innerHTML=r.slots.length?r.slots.map(x=>`<span class="slot" onclick="pick('${x.start_time}',this)">${x.start_time} – ${x.end_time}</span>`).join(''):'<p class="muted">No free slots on this day — try another date.</p>';}
+function pick(t,el){document.querySelectorAll('.slot').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');sel=t;document.getElementById('form-card').style.display='block';document.getElementById('chosen').textContent='Selected: '+document.getElementById('date').value+' at '+t;}
+async function book(){try{const b=await api('/api/bookings','POST',{event_slug:document.getElementById('event').value,booking_date:document.getElementById('date').value,start_time:sel,name:document.getElementById('name').value,email:document.getElementById('email').value,notes:document.getElementById('notes').value});document.getElementById('form-card').style.display='none';document.getElementById('done').style.display='block';document.getElementById('done-text').textContent=`${b.event_name} on ${b.booking_date} at ${b.start_time}–${b.end_time} with ${b.name}. Booking #${b.id}.`;}catch(e){document.getElementById('msg').innerHTML='<span class="err">'+e.message+'</span>';}}
+init();
+</script></body></html>

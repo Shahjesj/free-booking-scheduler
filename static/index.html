@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free Booking Scheduler — Admin</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><header><h1>📅 Free Booking Scheduler <span>· free, local, no subscription</span></h1><a href="/book" style="color:#93c5fd">Public booking page →</a></header>
+<main>
+<div class="card"><h2>Your event types</h2><div id="events"></div>
+<div class="grid"><div><label>Name</label><input id="ev-name" placeholder="e.g. 30-min intro call"></div>
+<div><label>Duration (minutes)</label><input id="ev-dur" type="number" value="30" min="5" max="480"></div>
+<div><label>Buffer between meetings (minutes)</label><input id="ev-buf" type="number" value="0" min="0" max="120"></div>
+<div><label>Colour</label><input id="ev-color" type="color" value="#2563eb"></div></div>
+<label>Description</label><input id="ev-desc" placeholder="What is this meeting about?">
+<p><button onclick="addEvent()">+ Add event type</button> <span id="ev-msg"></span></p></div>
+
+<div class="card"><h2>Weekly availability</h2><p class="muted">Slots are only offered inside these hours. Weekends are off by default — turn them on below.</p><div id="avail"></div></div>
+
+<div class="grid">
+<div class="card"><h2>Bookings calendar</h2><label>Date</label><input id="cal-date" type="date">
+<p><button onclick="loadBookings()">Show bookings</button></p><div id="bookings"></div></div>
+<div class="card"><h2>Upcoming reminders (next 7 days)</h2><div id="reminders"></div></div>
+</div>
+<p class="muted">Free Booking Scheduler — a free, local alternative to paid scheduling tools. Not affiliated with Calendly.</p>
+</main>
+<script>
+const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+async function api(p,m,o){const r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:o?JSON.stringify(o):undefined});if(!r.ok)throw new Error((await r.json()).detail||r.statusText);return r.json();}
+async function loadEvents(){const evs=await api('/api/event-types');document.getElementById('events').innerHTML=evs.length?evs.map(e=>`<div class="event"><div><span class="dot" style="background:${e.color}"></span><b>${e.name}</b> · ${e.duration_min} min · ${e.buffer_min} min buffer<br><span class="muted">${e.description||''} · public link: <a href="/book?event=${e.slug}">/book?event=${e.slug}</a></span></div><div><button class="danger" onclick="delEvent(${e.id})">Delete</button></div></div>`).join(''):'<p class="muted">No event types yet — add one below.</p>';}
+async function addEvent(){try{await api('/api/event-types','POST',{name:document.getElementById('ev-name').value,duration_min:+document.getElementById('ev-dur').value,buffer_min:+document.getElementById('ev-buf').value,color:document.getElementById('ev-color').value,description:document.getElementById('ev-desc').value});document.getElementById('ev-msg').innerHTML='<span class="ok">Added.</span>';loadEvents();}catch(e){document.getElementById('ev-msg').innerHTML='<span class="err">'+e.message+'</span>';}}
+async function delEvent(id){if(!confirm('Delete this event type? Its bookings stay in the list.'))return;await api('/api/event-types/'+id,'DELETE');loadEvents();}
+async function loadAvail(){const a=await api('/api/availability');document.getElementById('avail').innerHTML=a.map(x=>`<div class="avail-row"><span>${DAYS[x.day_of_week]}</span><input type="time" value="${x.start_time}" id="s${x.day_of_week}"><input type="time" value="${x.end_time}" id="e${x.day_of_week}"><label style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="on${x.day_of_week}" ${x.enabled?'checked':''} style="width:auto"> open</label><button onclick="saveAvail(${x.day_of_week})">Save</button></div>`).join('');}
+async function saveAvail(d){await api('/api/availability','POST',{day_of_week:d,start_time:document.getElementById('s'+d).value,end_time:document.getElementById('e'+d).value,enabled:document.getElementById('on'+d).checked});loadAvail();}
+async function loadBookings(){const d=document.getElementById('cal-date').value;const b=await api('/api/bookings'+(d?'?booking_date='+d:''));document.getElementById('bookings').innerHTML=b.length?`<table><tr><th>Time</th><th>Event</th><th>Guest</th><th>Status</th><th></th></tr>${b.map(x=>`<tr><td>${x.booking_date} ${x.start_time}</td><td>${x.event_name}</td><td>${x.name}<br><span class="muted">${x.email}</span></td><td><span class="badge ${x.status}">${x.status}</span></td><td>${x.status==='confirmed'?`<button class="ghost" onclick="cancelB(${x.id})">Cancel</button>`:''}</td></tr>`).join('')}</table>`:'<p class="muted">No bookings for this date.</p>';}
+async function cancelB(id){await api('/api/bookings/'+id+'/cancel','POST');loadBookings();loadReminders();}
+async function loadReminders(){const r=await api('/api/reminders');document.getElementById('reminders').innerHTML=r.length?r.map(x=>`<p>📍 <b>${x.booking_date} ${x.start_time}</b> — ${x.event_name} with ${x.name} (${x.email})</p>`).join(''):'<p class="muted">Nothing coming up in the next 7 days.</p>';}
+document.getElementById('cal-date').value=new Date().toISOString().slice(0,10);
+loadEvents();loadAvail();loadBookings();loadReminders();
+</script></body></html>
